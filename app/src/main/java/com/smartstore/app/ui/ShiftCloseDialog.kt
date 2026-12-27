@@ -75,6 +75,7 @@ fun ShiftCloseDialog(
         cashEntries.any { it.type.equals("DAY_CLOSE", ignoreCase = true) && it.date >= startOfDay }
     }
     var actualText by remember { mutableStateOf("") }
+    var confirmVariance by remember { mutableStateOf(false) }
     val actualCash = actualText.replace(",", ".").toDoubleOrNull()
     val diff = actualCash?.let { it - expectedCash }
 
@@ -138,18 +139,36 @@ fun ShiftCloseDialog(
                         else -> BluePrimary
                     }
                     SummaryLine(tr("الفرق (فائض / عجز)"), formatMoneyWithProfile(diff, profile), diffColor)
+                    if (kotlin.math.abs(diff) > 1.0) {
+                        Text(
+                            tr("تنبيه: يوجد فرق كبير بين المتوقع والفعلي. راجع النقد قبل الإغلاق."),
+                            color = sc.dangerFg,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
+            val largeGap = diff != null && kotlin.math.abs(diff) > 1.0
             Button(
                 enabled = actualCash != null && !alreadyClosed,
-                onClick = { actualCash?.let { onCloseShift(expectedCash, it) } },
+                onClick = {
+                    actualCash ?: return@Button
+                    if (largeGap && !confirmVariance) {
+                        confirmVariance = true
+                    } else {
+                        onCloseShift(expectedCash, actualCash)
+                    }
+                },
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Filled.Assessment, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(tr("إغلاق الدوام"))
+                Text(
+                    if (largeGap && !confirmVariance) tr("تأكيد وجود فرق كبير")
+                    else tr("إغلاق الدوام")
+                )
             }
         },
         dismissButton = {
