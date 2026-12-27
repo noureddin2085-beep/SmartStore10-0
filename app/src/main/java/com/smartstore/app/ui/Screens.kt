@@ -76,7 +76,9 @@ enum class Tab(
     CUSTOMERS(R.string.tab_customers, Icons.Filled.People, inBottomBar = false),
     CASH(R.string.tab_cash, Icons.Filled.AccountBalanceWallet, inBottomBar = false),
     INVENTORY(R.string.tab_inventory, Icons.Filled.List, inBottomBar = false),
-    IMPORT(R.string.tab_import, Icons.Filled.CloudUpload, inBottomBar = false)
+    IMPORT(R.string.tab_import, Icons.Filled.CloudUpload, inBottomBar = false),
+    STOCK_COUNT(R.string.tab_inventory, Icons.Filled.Inventory, inBottomBar = false),
+    AUDIT(R.string.tab_reports, Icons.Filled.History, inBottomBar = false)
 }
 
 fun Tab.isAllowed(user: UserAccount): Boolean = when (this) {
@@ -92,6 +94,8 @@ fun Tab.isAllowed(user: UserAccount): Boolean = when (this) {
     Tab.CASH -> user.canAccessSales
     Tab.INVENTORY -> user.canAccessSales
     Tab.IMPORT -> user.canAccessBackup
+    Tab.STOCK_COUNT -> user.canAccessStock
+    Tab.AUDIT -> user.canManageUsers || user.canAccessReports
 }
 
 fun money(v: Double) = String.format(Locale.US, "%,.2f", v)
@@ -145,6 +149,7 @@ fun SmartStoreApp(vm: MainViewModel) {
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
     var showActivation by remember { mutableStateOf(false) }
     var showPrintCenter by remember { mutableStateOf(false) }
+    var showOnboarding by remember { mutableStateOf(false) }
     var showLanguage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showContact by remember { mutableStateOf(false) }
@@ -161,6 +166,9 @@ fun SmartStoreApp(vm: MainViewModel) {
     }
 
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        if (!OnboardingPrefs.seen(context)) showOnboarding = true
+    }
 
     SmartStoreTheme(darkTheme = isDark) {
     Scaffold(
@@ -487,6 +495,12 @@ fun SmartStoreApp(vm: MainViewModel) {
                         onDeleteUser = vm::deleteUser,
                         onSwitchUser = vm::switchUser
                     )
+                    Tab.STOCK_COUNT -> StockCountScreen(
+                        products = products,
+                        canEdit = currentUser.canEditStock || currentUser.role.name == "ADMIN",
+                        onApply = { id, qty -> vm.applyStockCount(id, qty) }
+                    )
+                    Tab.AUDIT -> AuditLogScreen(logs = adminAuditLogs)
                 }
                 } // Crossfade
             }
@@ -507,6 +521,12 @@ fun SmartStoreApp(vm: MainViewModel) {
         )
     }
 
+    if (showOnboarding) {
+        OnboardingDialog {
+            OnboardingPrefs.mark(context)
+            showOnboarding = false
+        }
+    }
     if (showAbout) AboutDialog { showAbout = false }
     if (showContact) ContactDialog { showContact = false }
     if (showLanguage) LanguageDialog { showLanguage = false }
@@ -524,7 +544,11 @@ fun SmartStoreApp(vm: MainViewModel) {
                     products = products,
                     sales = sales,
                     purchases = purchases,
-                    onClose = { showPrintCenter = false }
+                    onClose = { showPrintCenter = false },
+                    canVoid = currentUser.canCancelSale || currentUser.role.name == "ADMIN",
+                    onVoidInvoice = { no, reason ->
+                        vm.voidInvoice(no, reason) { ok -> if (ok) { /* list refreshes via flows */ } }
+                    }
                 )
             }
         }
