@@ -73,7 +73,21 @@ fun ReportsScreen(
     cashEntries: List<CashEntry> = emptyList(),
     onCloseDay: (Double, Double) -> Unit = { _, _ -> }
 ) {
-    data class RowStat(val name: String, val qty: Int, val revenue: Double, val cost: Double) {
+    
+    // —— ملخص تنفيذي سريع ——
+    val dayStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val todaySalesAmt = sales.filter { it.date >= dayStart }.sumOf { it.amount }
+    val todayCost = sales.filter { it.date >= dayStart }.sumOf { it.qty * it.unitCost }
+    val todayExp = expenses.filter { it.date >= dayStart }.sumOf { it.amount }
+    val kpiNet = todaySalesAmt - todayCost - todayExp
+    val topProducts = sales.groupBy { it.productName }.map { (n, list) -> n to list.sumOf { it.amount } }.sortedByDescending { it.second }.take(5)
+    val deadStock = products.filter { it.qty > 0 && sales.none { s -> s.productId == it.id } }.take(5)
+
+data class RowStat(val name: String, val qty: Int, val revenue: Double, val cost: Double) {
         val profit get() = revenue - cost
         val margin get() = if (revenue == 0.0) 0.0 else profit / revenue * 100
     }
@@ -123,6 +137,46 @@ fun ReportsScreen(
         contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("ملخص تنفيذي — اليوم"), fontWeight = FontWeight.ExtraBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("مبيعات")); Text(money(todaySalesAmt), fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("تكلفة المبيعات")); Text(money(todayCost))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("مصاريف")); Text(money(todayExp))
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("صافي تقديري"), fontWeight = FontWeight.Bold)
+                        Text(money(kpiNet), fontWeight = FontWeight.ExtraBold, color = if (kpiNet >= 0) EmeraldProfit else RoseAlert)
+                    }
+                    if (topProducts.isNotEmpty()) {
+                        Text(tr("أفضل المنتجات اليوم"), fontWeight = FontWeight.SemiBold)
+                        topProducts.forEach { (name, amt) ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(name, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(money(amt))
+                            }
+                        }
+                    }
+                    if (deadStock.isNotEmpty()) {
+                        Text(tr("منتجات بلا حركة (عينة)"), fontWeight = FontWeight.SemiBold, color = AmberWarn)
+                        deadStock.forEach { p -> Text("• ${p.name} (${p.qty})") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("مديونية الزبائن")); Text(money(customerDebtTotal), color = RoseAlert)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tr("مديونية الموردين")); Text(money(supplierDebtTotal), color = AmberWarn)
+                    }
+                }
+            }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.rep_period_title), fontWeight = FontWeight.Bold)
