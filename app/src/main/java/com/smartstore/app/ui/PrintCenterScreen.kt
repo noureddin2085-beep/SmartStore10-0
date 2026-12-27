@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -235,8 +236,6 @@ private fun InvoicesPrintPane(
     var query by rememberSaveable { mutableStateOf("") }
     var voidTarget by remember { mutableStateOf<InvoiceGroup?>(null) }
     var voidReason by remember { mutableStateOf("") }
-    var voidTarget by remember { mutableStateOf<InvoiceGroup?>(null) }
-    var voidReason by remember { mutableStateOf("") }
 
     // read printedTick so recomposition sees markPrinted
     @Suppress("UNUSED_VARIABLE")
@@ -291,54 +290,56 @@ private fun InvoicesPrintPane(
                         .fillMaxWidth()
                         .clickable { onOpen(g) }
                 ) {
-                    Row(
-                        Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                tr("فاتورة ") + InvoicePrinter.invoiceLabel(g.no, g.date),
-                                fontWeight = FontWeight.Bold,
-                                color = cs.primary
-                            )
-                            Text(
-                                listOf(
-                                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(g.date)),
-                                    g.customer.ifBlank { tr("نقدي") },
-                                    money(g.total)
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                tr("{0} بند", g.lines.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (printed) Color(0xFF059669).copy(alpha = 0.12f)
-                            else Color(0xFFD97706).copy(alpha = 0.14f)
+                    Column(Modifier.padding(bottom = 4.dp)) {
+                        Row(
+                            Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                if (printed) tr("مطبوعة") else tr("غير مطبوعة"),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                color = if (printed) Color(0xFF059669) else Color(0xFFB45309),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    tr("فاتورة ") + InvoicePrinter.invoiceLabel(g.no, g.date),
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.primary
+                                )
+                                Text(
+                                    listOf(
+                                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(g.date)),
+                                        g.customer.ifBlank { tr("نقدي") },
+                                        money(g.total)
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    tr("{0} بند", g.lines.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (printed) Color(0xFF059669).copy(alpha = 0.12f)
+                                else Color(0xFFD97706).copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    if (printed) tr("مطبوعة") else tr("غير مطبوعة"),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    color = if (printed) Color(0xFF059669) else Color(0xFFB45309),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Icon(Icons.Filled.Print, null, tint = cs.primary, modifier = Modifier.size(20.dp))
                         }
-                        Icon(Icons.Filled.Print, null, tint = cs.primary, modifier = Modifier.size(20.dp))
-                    }
-                    if (canVoid) {
-                        TextButton(
-                            onClick = { voidTarget = g; voidReason = "" },
-                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
-                        ) { Text(tr("إلغاء الفاتورة"), color = RoseAlert) }
+                        if (canVoid) {
+                            TextButton(
+                                onClick = { voidTarget = g; voidReason = "" },
+                                modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                            ) { Text(tr("إلغاء الفاتورة"), color = RoseAlert) }
+                        }
                     }
                 }
             }
