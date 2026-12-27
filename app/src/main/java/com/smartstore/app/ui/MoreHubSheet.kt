@@ -214,7 +214,7 @@ fun MoreHubSheet(
             }
 
             Text(
-                text = "SmartStore v10.1.0",
+                text = "SmartStore v10.1.1",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
