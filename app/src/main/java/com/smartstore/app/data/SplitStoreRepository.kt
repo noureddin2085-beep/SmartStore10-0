@@ -102,7 +102,7 @@ class SplitStoreRepository(
         }
     }
 
-    suspend fun cancelSale(sale: Sale) {
+    suspend fun cancelSale(sale: Sale, username: String = "system") {
         requireWritable()
         val session = activeSession()
         session.write {
@@ -126,10 +126,18 @@ class SplitStoreRepository(
                 }
             }
         }
+        master.recordAudit(
+            AdminAuditLog(
+                financialYearId = sale.financialYearId,
+                username = username,
+                accessMethod = "APP",
+                action = "CANCEL_SALE id=${sale.id} ${sale.productName} x${sale.qty}"
+            )
+        )
     }
 
     /** مرتجع جزئي لبند بيع: يعيد الكمية للمخزون ويخصم المبلغ والدين. */
-    suspend fun returnSaleLine(sale: Sale, qty: Int) {
+    suspend fun returnSaleLine(sale: Sale, qty: Int, reason: String = "") {
         requireWritable()
         require(qty > 0 && qty <= sale.qty) { "كمية المرتجع يجب أن تكون بين 1 و${sale.qty}" }
         val session = activeSession()
@@ -150,7 +158,7 @@ class SplitStoreRepository(
                 Sale(
                     productId = sale.productId, productName = sale.productName, qty = -qty,
                     unitPrice = sale.unitPrice, unitCost = sale.unitCost,
-                    amount = -refundTotal, note = "مرتجع", date = System.currentTimeMillis(),
+                    amount = -refundTotal, note = "مرتجع" + if (reason.isNotBlank()) " — $reason" else "", date = System.currentTimeMillis(),
                     financialYearId = sale.financialYearId,
                     customerId = sale.customerId, customerName = sale.customerName,
                     debtPart = -debtCut, invoiceNo = sale.invoiceNo
@@ -166,6 +174,91 @@ class SplitStoreRepository(
                 )
             }
         }
+    }
+
+
+    /** إلغاء فاتورة كاملة برقمها: يعيد المخزون والصندوق ودين الزبون. */
+    suspend fun voidInvoice(invoiceNo: Long, reason: String, username: String) {
+        requireWritable()
+        val session = activeSession()
+        session.write {
+            val lines = sales().filter { it.invoiceNo == invoiceNo && it.qty > 0 }
+            check(lines.isNotEmpty()) { "لا توجد بنود لهذه الفاتورة" }
+            for (sale in lines) {
+                sale.productId?.let { pid ->
+                    product(pid)?.let { p -> updateProduct(p.copy(qty = p.qty + sale.qty)) }
+                }
+                deleteSale(sale)
+                val cashPart = sale.amount - sale.debtPart
+                if (cashPart != 0.0) {
+                    insertCashEntry(
+                        CashEntry(
+                            date = System.currentTimeMillis(), type = "VOID_INVOICE",
+                            label = "إلغاء فاتورة $invoiceNo: ${sale.productName}", amount = -cashPart,
+                            financialYearId = sale.financialYearId
+                        )
+                    )
+                }
+                if (sale.customerId != null && sale.debtPart != 0.0) {
+                    customer(sale.customerId)?.let { c ->
+                        updateCustomer(c.copy(debt = (c.debt - sale.debtPart).coerceAtLeast(0.0)))
+                    }
+                }
+            }
+        }
+        master.recordAudit(
+            AdminAuditLog(
+                financialYearId = session.yearId,
+                username = username,
+                accessMethod = "APP",
+                action = "VOID_INVOICE #$invoiceNo reason=${reason.ifBlank { "-" }}"
+            )
+        )
+    }
+
+    /** تطبيق جرد: يضبط كمية المنتج ويسجّل التدقيق. */
+    suspend fun applyStockCount(productId: Long, countedQty: Int, username: String) {
+        requireWritable()
+        require(countedQty >= 0) { "الكمية المحسوبة يجب أن تكون ≥ 0" }
+        val session = activeSession()
+        var before = 0
+        session.write {
+            val p = product(productId) ?: error("منتج غير موجود")
+            before = p.qty
+            updateProduct(p.copy(qty = countedQty))
+            val delta = countedQty - before
+            if (delta != 0) {
+                insertCashEntry(
+                    CashEntry(
+                        date = System.currentTimeMillis(),
+                        type = "STOCK_COUNT",
+                        label = "جرد ${p.name}: $before → $countedQty",
+                        amount = 0.0,
+                        financialYearId = session.yearId
+                    )
+                )
+            }
+        }
+        master.recordAudit(
+            AdminAuditLog(
+                financialYearId = session.yearId,
+                username = username,
+                accessMethod = "APP",
+                action = "STOCK_COUNT product=$productId $before→$countedQty"
+            )
+        )
+    }
+
+    suspend fun logBusinessAction(username: String, action: String) {
+        val yearId = try { activeSession().yearId } catch (_: Exception) { 1L }
+        master.recordAudit(
+            AdminAuditLog(
+                financialYearId = yearId,
+                username = username.ifBlank { "system" },
+                accessMethod = "APP",
+                action = action
+            )
+        )
     }
 
     /** بداية الدوام: يسجّل فرق الصندوق بين المتوقع والعدّ الفعلي عند بداية الدوام. */
@@ -184,18 +277,27 @@ class SplitStoreRepository(
     }
 
     /** تقفيل اليوم: يسجّل فرق الصندوق بين المتوقع والعدّ الفعلي. */
-    suspend fun recordDayClose(expected: Double, counted: Double) {
+        suspend fun recordDayClose(expected: Double, counted: Double, username: String = "system") {
         requireWritable()
         val session = activeSession()
+        val yearId = session.yearId
         session.write {
             insertCashEntry(
                 CashEntry(
                     date = System.currentTimeMillis(), type = "DAY_CLOSE",
-                    label = "تقفيل اليوم (فرق الصندوق)", amount = counted - expected,
-                    financialYearId = session.yearId
+                    label = "إغلاق الدوام (فرق الصندوق)", amount = counted - expected,
+                    financialYearId = yearId
                 )
             )
         }
+        master.recordAudit(
+            AdminAuditLog(
+                financialYearId = yearId,
+                username = username,
+                accessMethod = "APP",
+                action = "DAY_CLOSE expected=$expected counted=$counted diff=${counted - expected}"
+            )
+        )
     }
 
     suspend fun recordPurchase(productId: Long, qty: Int, unitCost: Double, supplier: String) {
