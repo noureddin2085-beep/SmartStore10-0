@@ -774,7 +774,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** مرتجع جزئي لبند بيع. */
-    fun returnSaleLine(sale: Sale, qty: Int, reason: String = "", onDone: (Boolean) -> Unit) {
+    fun returnSaleLine(sale: Sale, qty: Int, onDone: (Boolean) -> Unit) {
+        returnSaleLine(sale, qty, "", onDone)
+    }
+
+    fun returnSaleLine(sale: Sale, qty: Int, reason: String, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = try {
                 if (runtime.isSplit()) splitStore.returnSaleLine(sale, qty, reason) else repo.returnSaleLine(sale, qty)
@@ -847,7 +851,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (runtime.isSplit()) {
             splitStore.logBusinessAction(activeUser.value.username, action)
         }
-        null
+        "OK"
     }
 
     fun saveSyncSettings(url: String, token: String) {
