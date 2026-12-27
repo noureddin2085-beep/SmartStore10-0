@@ -67,6 +67,9 @@ fun MoreHubSheet(
             add(HubItem(tr("بداية الدوام"), Icons.Filled.PlayArrow, EmeraldProfit) { onDismiss(); onOpenShiftStart() })
             add(HubItem(tr("إغلاق الدوام"), Icons.Filled.Assessment, Color(0xFF7C3AED)) { onDismiss(); onOpenShiftClose() })
         }
+        if (currentUser.canAccessStock) {
+            add(HubItem(tr("جرد المخزون"), Icons.Filled.Inventory, Color(0xFF0F766E)) { onDismiss(); onNavigate(Tab.STOCK_COUNT) })
+        }
     }
 
     val adminItems = buildList {
@@ -80,6 +83,9 @@ fun MoreHubSheet(
         add(HubItem(tr("إعدادات المتجر والعملة"), Icons.Filled.Storefront, EmeraldProfit) { onDismiss(); onOpenStoreSettings() })
         add(HubItem(tr("تبديل الحساب"), Icons.Filled.SwitchAccount, Color(0xFF0891B2)) { onDismiss(); onSwitchAccount() })
         add(HubItem(if (isDark) tr("الوضع الفاتح") else tr("الوضع الداكن"), if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode, AmberWarn) { onDismiss(); onToggleDark() })
+        if (currentUser.canManageUsers || currentUser.canAccessReports) {
+            add(HubItem(tr("سجل التدقيق"), Icons.Filled.History, Color(0xFF475569)) { onDismiss(); onNavigate(Tab.AUDIT) })
+        }
     }
 
     val toolsItems = buildList {
@@ -208,7 +214,7 @@ fun MoreHubSheet(
             }
 
             Text(
-                text = "SmartStore v10.0.0",
+                text = "SmartStore v10.1.0",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
