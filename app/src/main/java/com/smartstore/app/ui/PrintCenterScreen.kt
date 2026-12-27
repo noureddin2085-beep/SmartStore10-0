@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -104,7 +105,9 @@ fun PrintCenterScreen(
     products: List<Product>,
     sales: List<Sale>,
     purchases: List<Purchase>,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    canVoid: Boolean = false,
+    onVoidInvoice: (invoiceNo: Long, reason: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val sc = LocalSmartStoreColors.current
@@ -181,7 +184,9 @@ fun PrintCenterScreen(
             PrintHubTab.INVOICES -> InvoicesPrintPane(
                 groups = invoiceGroups,
                 printedTick = printedTick,
-                onOpen = { preview = it }
+                onOpen = { preview = it },
+                canVoid = canVoid,
+                onVoidInvoice = onVoidInvoice
             )
             PrintHubTab.STOCK -> StockPrintPane(
                 products = products,
@@ -219,13 +224,19 @@ fun PrintCenterScreen(
 private fun InvoicesPrintPane(
     groups: List<InvoiceGroup>,
     printedTick: Int,
-    onOpen: (InvoiceGroup) -> Unit
+    onOpen: (InvoiceGroup) -> Unit,
+    canVoid: Boolean = false,
+    onVoidInvoice: (Long, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val sc = LocalSmartStoreColors.current
     val cs = MaterialTheme.colorScheme
     var filter by rememberSaveable { mutableStateOf("all") } // all | printed | unprinted
     var query by rememberSaveable { mutableStateOf("") }
+    var voidTarget by remember { mutableStateOf<InvoiceGroup?>(null) }
+    var voidReason by remember { mutableStateOf("") }
+    var voidTarget by remember { mutableStateOf<InvoiceGroup?>(null) }
+    var voidReason by remember { mutableStateOf("") }
 
     // read printedTick so recomposition sees markPrinted
     @Suppress("UNUSED_VARIABLE")
@@ -323,9 +334,41 @@ private fun InvoicesPrintPane(
                         }
                         Icon(Icons.Filled.Print, null, tint = cs.primary, modifier = Modifier.size(20.dp))
                     }
+                    if (canVoid) {
+                        TextButton(
+                            onClick = { voidTarget = g; voidReason = "" },
+                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                        ) { Text(tr("إلغاء الفاتورة"), color = RoseAlert) }
+                    }
                 }
             }
         }
+    }
+
+    voidTarget?.let { inv ->
+        AlertDialog(
+            onDismissRequest = { voidTarget = null },
+            title = { Text(tr("إلغاء الفاتورة {0}", InvoicePrinter.invoiceLabel(inv.no, inv.date))) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("سيُعاد المخزون ويُعدَّل الصندوق ودين الزبون. لا يمكن التراجع بسهولة."))
+                    OutlinedTextField(
+                        value = voidReason,
+                        onValueChange = { voidReason = it },
+                        label = { Text(tr("سبب الإلغاء")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onVoidInvoice(inv.no, voidReason)
+                    voidTarget = null
+                }) { Text(tr("تأكيد الإلغاء"), color = RoseAlert) }
+            },
+            dismissButton = { TextButton(onClick = { voidTarget = null }) { Text(tr("رجوع")) } }
+        )
     }
 }
 
