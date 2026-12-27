@@ -65,8 +65,8 @@ android {
         minSdk = 24
         targetSdk = 34
         // Increment versionCode for every distributable update; keep versionName human-readable.
-        versionCode = 100000
-        versionName = "10.0.0"
+        versionCode = 100100
+        versionName = "10.1.0"
     }
 
     signingConfigs {
