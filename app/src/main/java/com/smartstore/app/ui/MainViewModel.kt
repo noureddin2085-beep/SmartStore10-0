@@ -671,7 +671,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelSale(s: Sale) = safe {
-        if (runtime.isSplit()) splitStore.cancelSale(s) else repo.cancelSale(s)
+        val user = activeUser.value.username
+        if (runtime.isSplit()) splitStore.cancelSale(s, user) else repo.cancelSale(s)
         AppStrings.s(R.string.vm_sale_cancelled)
     }
 
@@ -773,10 +774,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** مرتجع جزئي لبند بيع. */
-    fun returnSaleLine(sale: Sale, qty: Int, onDone: (Boolean) -> Unit) {
+    fun returnSaleLine(sale: Sale, qty: Int, reason: String = "", onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = try {
-                if (runtime.isSplit()) splitStore.returnSaleLine(sale, qty) else repo.returnSaleLine(sale, qty)
+                if (runtime.isSplit()) splitStore.returnSaleLine(sale, qty, reason) else repo.returnSaleLine(sale, qty)
                 _messages.emit("تم تسجيل المرتجع ($qty قطعة)")
                 runCatching { StockAlerts.check(getApplication()) }
                 true
@@ -797,9 +798,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** تقفيل اليوم: يسجّل فرق الصندوق. */
     fun closeDay(expected: Double, counted: Double) = safe {
-        if (runtime.isSplit()) splitStore.recordDayClose(expected, counted)
+        val user = activeUser.value.username
+        if (runtime.isSplit()) splitStore.recordDayClose(expected, counted, user)
         else repo.recordDayClose(expected, counted)
         "تم تقفيل اليوم"
+    }
+
+    /** إلغاء فاتورة كاملة مع سبب. */
+    fun voidInvoice(invoiceNo: Long, reason: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = try {
+                require(runtime.isSplit()) { "إلغاء الفاتورة متاح في الوضع الحالي" }
+                requirePermission(activeUser.value.canCancelSale || activeUser.value.role == UserRole.ADMIN)
+                splitStore.voidInvoice(invoiceNo, reason, activeUser.value.username)
+                _messages.emit("تم إلغاء الفاتورة رقم $invoiceNo")
+                true
+            } catch (e: Exception) {
+                _messages.emit(e.message ?: AppStrings.s(R.string.app_err_unknown))
+                false
+            }
+            onDone(ok)
+        }
+    }
+
+    /** تطبيق نتيجة جرد لمنتج. */
+    fun applyStockCount(productId: Long, countedQty: Int, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = try {
+                requirePermission(activeUser.value.canEditStock || activeUser.value.role == UserRole.ADMIN)
+                if (runtime.isSplit()) {
+                    splitStore.applyStockCount(productId, countedQty, activeUser.value.username)
+                } else {
+                    // legacy: direct qty update via saveProduct path if available
+                    error("الجرد متاح بعد تفعيل قاعدة البيانات المنفصلة")
+                }
+                _messages.emit("تم تحديث كمية المنتج حسب الجرد")
+                runCatching { StockAlerts.check(getApplication()) }
+                true
+            } catch (e: Exception) {
+                _messages.emit(e.message ?: AppStrings.s(R.string.app_err_unknown))
+                false
+            }
+            onDone(ok)
+        }
+    }
+
+    fun logBusinessAction(action: String) = safe {
+        if (runtime.isSplit()) {
+            splitStore.logBusinessAction(activeUser.value.username, action)
+        }
+        null
     }
 
     fun saveSyncSettings(url: String, token: String) {
